@@ -43,7 +43,12 @@ A session resets after 30 minutes of inactivity.
 { "type": "mood",     "mood": 4 }
 { "type": "notForMe", "videoId": "<uuid>" }
 { "type": "flag",     "videoId": "<uuid>" }
+{ "type": "view",     "videoId": "<uuid>" }
 ```
+
+The app sends `view` when a video is actually on screen. That marks it seen and counts
+it toward the 20-video break. The feed itself never marks anything seen; pass
+`?exclude=<id>,<id>` with videos already loaded so they aren't sent twice.
 
 **POST /functions/v1/upload**
 
@@ -73,7 +78,7 @@ limits each user to their own rows).
   "A little" or "Yes" (or well-loved ones they didn't rate), never ones they reported or
   rated "Not really", and only if last shown more than 6 hours ago.
 - The feed function scores them with `scoreVideo` (watch time is never an input),
-  re-orders with `diversify`, records them in `views`, and returns 10.
+  re-orders with `diversify`, and returns 10.
 - Ratings and flags fire triggers that update a video's wellbeing average, its
   creator's quality, and its credibility. Users in `trusted_reporters` lower
   credibility 10x faster; manage that table with the service role.

@@ -26,6 +26,11 @@ export default function Feed() {
   const [moodVisible, setMoodVisible] = useState(true); // ask once when the session starts
   const [refreshing, setRefreshing] = useState(false);
   const loadingRef = useRef(false);
+  const rowsRef = useRef<Row[]>([]);
+  const viewed = useRef(new Set<string>()); // videos already counted as watched
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
 
   /**
    * append:   next batch after the current videos
@@ -36,7 +41,12 @@ export default function Feed() {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const res = await fetchFeed(mode === "continue");
+      // Skip videos already in the list; a fresh list (pull to refresh) starts over
+      const loaded =
+        mode === "replace"
+          ? []
+          : rowsRef.current.flatMap((r) => (r.kind === "video" ? [r.item.id] : []));
+      const res = await fetchFeed(mode === "continue", loaded);
       setError(null);
       if (mode === "replace") setActive(0);
       setRows((prev) => {
@@ -77,6 +87,17 @@ export default function Feed() {
       return () => setFocused(false);
     }, [load]),
   );
+
+  // A video counts as watched once it's actually playing on screen
+  useEffect(() => {
+    const row = rows[active];
+    if (!focused || moodVisible || row?.kind !== "video" || viewed.current.has(row.item.id)) return;
+    viewed.current.add(row.item.id);
+    sendFeedback({ type: "view", videoId: row.item.id }).catch((e) => {
+      viewed.current.delete(row.item.id); // try again next time it's on screen
+      console.warn("view failed", e.message);
+    });
+  }, [active, focused, moodVisible, rows]);
 
   const refresh = async () => {
     setRefreshing(true);

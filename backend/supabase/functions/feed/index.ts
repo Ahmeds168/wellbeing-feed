@@ -1,6 +1,10 @@
 /**
  * GET /functions/v1/feed            -> next batch of videos for the signed-in user
  * GET /functions/v1/feed?continue=1 -> keep going after the stopping point
+ * GET /functions/v1/feed?exclude=<id>,<id> -> skip videos the app already has loaded
+ *
+ * Videos are marked as seen by the app (feedback type "view") when they're actually
+ * on screen, not here, so reloading never "uses up" videos nobody watched.
  *
  * Response: { items, showStoppingPoint, moodDeclining }
  * When the session passes the stopping point and `continue` isn't set,
@@ -19,6 +23,8 @@ import {
 } from "../_shared/ranker.ts";
 
 const SESSION_GAP_MINUTES = 30; // inactivity that starts a new session
+const MAX_EXCLUDE = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface CandidateRow {
   id: string;
@@ -43,7 +49,12 @@ Deno.serve(async (req) => {
   const auth = await userClient(req);
   if (!auth) return json({ error: "Unauthorized" }, 401);
   const { supabase, user } = auth;
-  const keepGoing = new URL(req.url).searchParams.get("continue") === "1";
+  const params = new URL(req.url).searchParams;
+  const keepGoing = params.get("continue") === "1";
+  const exclude = (params.get("exclude") ?? "")
+    .split(",")
+    .filter((id) => UUID.test(id))
+    .slice(0, MAX_EXCLUDE);
   const cfg = DEFAULT_CONFIG;
   const now = new Date();
 
@@ -80,6 +91,7 @@ Deno.serve(async (req) => {
     p_adjacent: Math.round(cfg.poolSize * cfg.poolMix.adjacent),
     p_wildcard: Math.round(cfg.poolSize * cfg.poolMix.wildcard),
     p_min_credibility: cfg.minCredibility,
+    p_exclude: exclude,
   });
   if (rpcErr) return json({ error: rpcErr.message }, 500);
 
@@ -116,19 +128,11 @@ Deno.serve(async (req) => {
   const batch = diversify(scored, cfg);
   const byId = new Map((rows as CandidateRow[]).map((r) => [r.id, r]));
 
-  // Remember what was served so it doesn't repeat. Re-serving a favourite updates
-  // seen_at, which restarts its rewatch cooldown.
-  if (batch.length) {
-    await supabase
-      .from("views")
-      .upsert(batch.map((s) => ({ user_id: user.id, video_id: s.video.id, seen_at: now.toISOString() })));
-  }
+  // Save the session state (it may have just been reset). Each watched video adds to
+  // the count through the feedback function.
   await supabase
     .from("profiles")
-    .update({
-      videos_this_session: videosThisSession + batch.length,
-      last_active_at: now.toISOString(),
-    })
+    .update({ videos_this_session: videosThisSession, last_active_at: now.toISOString() })
     .eq("id", user.id);
 
   return json({

@@ -6,6 +6,7 @@
  *   { "type": "mood",     "mood": 1..5 }
  *   { "type": "notForMe", "videoId": "..." }
  *   { "type": "flag",     "videoId": "..." }   // possible misinformation
+ *   { "type": "view",     "videoId": "..." }   // the video is on screen now
  *
  * Database triggers update video wellbeing, creator quality and credibility.
  * This function also nudges the user's interest embedding.
@@ -14,12 +15,14 @@ import { corsHeaders, json, parseVector, toVectorLiteral, userClient } from "../
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const LEARNING_RATE = 0.05;
+const SESSION_GAP_MINUTES = 30; // keep in sync with the feed function
 
 type Body =
   | { type: "rating"; videoId: string; improvedDay: number }
   | { type: "mood"; mood: number }
   | { type: "notForMe"; videoId: string }
-  | { type: "flag"; videoId: string };
+  | { type: "flag"; videoId: string }
+  | { type: "view"; videoId: string };
 
 const isUuid = (s: unknown) =>
   typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
@@ -37,10 +40,11 @@ function validate(b: any): Body | string {
       return b;
     case "notForMe":
     case "flag":
+    case "view":
       if (!isUuid(b.videoId)) return "videoId must be a uuid";
       return b;
     default:
-      return "type must be rating, mood, notForMe or flag";
+      return "type must be rating, mood, notForMe, flag or view";
   }
 }
 
@@ -75,6 +79,29 @@ async function nudgeInterests(
     .from("profiles")
     .update({ interest_embedding: toVectorLiteral(next) })
     .eq("id", userId);
+}
+
+/** Marks a video as watched (restarting its rewatch cooldown) and counts it toward the break. */
+async function recordView(supabase: SupabaseClient, userId: string, videoId: string) {
+  const now = new Date();
+  const { error } = await supabase
+    .from("views")
+    .upsert({ user_id: userId, video_id: videoId, seen_at: now.toISOString() });
+  if (error) return error;
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("videos_this_session, last_active_at")
+    .eq("id", userId)
+    .single();
+  if (!profile) return null;
+  const gapMinutes = (now.getTime() - new Date(profile.last_active_at).getTime()) / 60_000;
+  const count = gapMinutes > SESSION_GAP_MINUTES ? 1 : profile.videos_this_session + 1;
+  await supabase
+    .from("profiles")
+    .update({ videos_this_session: count, last_active_at: now.toISOString() })
+    .eq("id", userId);
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -114,6 +141,11 @@ Deno.serve(async (req) => {
     case "notForMe":
       await nudgeInterests(supabase, user.id, body.videoId, -1);
       break;
+    case "view": {
+      const error = await recordView(supabase, user.id, body.videoId);
+      if (error) return json({ error: error.message }, 400);
+      break;
+    }
     case "flag": {
       const { error } = await supabase
         .from("flags")

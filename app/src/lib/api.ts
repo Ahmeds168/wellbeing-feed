@@ -39,11 +39,19 @@ async function functionError(error: unknown): Promise<Error> {
   return error instanceof Error ? error : new Error("Something went wrong");
 }
 
-export async function fetchFeed(keepGoing = false): Promise<FeedResponse> {
-  const { data, error } = await supabase.functions.invoke<FeedResponse>(
-    keepGoing ? "feed?continue=1" : "feed",
-    { method: "GET" },
-  );
+/**
+ * @param keepGoing continue past the stopping point
+ * @param exclude   videos already loaded in the app, so the server skips them without
+ *                  marking them seen (only "view" feedback does that)
+ */
+export async function fetchFeed(keepGoing = false, exclude: string[] = []): Promise<FeedResponse> {
+  const params = new URLSearchParams();
+  if (keepGoing) params.set("continue", "1");
+  if (exclude.length) params.set("exclude", exclude.slice(-100).join(","));
+  const query = params.toString();
+  const { data, error } = await supabase.functions.invoke<FeedResponse>(query ? `feed?${query}` : "feed", {
+    method: "GET",
+  });
   if (error) throw await functionError(error);
   return data!;
 }
@@ -52,7 +60,8 @@ export type Feedback =
   | { type: "rating"; videoId: string; improvedDay: number }
   | { type: "mood"; mood: number }
   | { type: "notForMe"; videoId: string }
-  | { type: "flag"; videoId: string };
+  | { type: "flag"; videoId: string }
+  | { type: "view"; videoId: string };
 
 export async function sendFeedback(body: Feedback): Promise<void> {
   const { error } = await supabase.functions.invoke("feedback", { body });
