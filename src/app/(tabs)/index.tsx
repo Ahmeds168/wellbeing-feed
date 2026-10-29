@@ -24,23 +24,30 @@ export default function Feed() {
   const [exhausted, setExhausted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moodVisible, setMoodVisible] = useState(true); // ask once when the session starts
+  const [refreshing, setRefreshing] = useState(false);
   const loadingRef = useRef(false);
 
-  const load = useCallback(async (keepGoing = false) => {
+  /**
+   * append:   next batch after the current videos
+   * continue: move past the stopping card
+   * replace:  pull-to-refresh, start a fresh list
+   */
+  const load = useCallback(async (mode: "append" | "continue" | "replace" = "append") => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const res = await fetchFeed(keepGoing);
+      const res = await fetchFeed(mode === "continue");
       setError(null);
+      if (mode === "replace") setActive(0);
       setRows((prev) => {
-        // Drop a stopping card the user chose to move past
-        const base = keepGoing ? prev.filter((r) => r.kind !== "stop") : prev;
+        const base =
+          mode === "replace" ? [] : mode === "continue" ? prev.filter((r) => r.kind !== "stop") : prev;
         if (res.showStoppingPoint) return [...base, { kind: "stop", key: `stop-${Date.now()}` }];
         const seen = new Set(base.flatMap((r) => (r.kind === "video" ? [r.item.id] : [])));
         const fresh = res.items.filter((i) => !seen.has(i.id)).map((item) => ({ kind: "video" as const, item }));
         return [...base, ...fresh];
       });
-      if (!res.showStoppingPoint && res.items.length === 0) setExhausted(true);
+      setExhausted(!res.showStoppingPoint && res.items.length === 0);
     } catch (e: any) {
       setError(e.message ?? "Couldn't load your feed.");
     } finally {
@@ -55,13 +62,27 @@ export default function Feed() {
     load();
   }, [load]);
 
-  // Pause playback when another tab is open
+  // Latest "nothing to watch" state, readable from the focus handler without re-running it
+  const needsRefresh = useRef(false);
+  useEffect(() => {
+    needsRefresh.current = rows.length === 0 || exhausted;
+  }, [rows.length, exhausted]);
+
+  // On returning to this tab: resume playback, and re-check if there was nothing to watch
+  // (e.g. you just published a video). Leaving the tab pauses playback.
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
+      if (needsRefresh.current) load();
       return () => setFocused(false);
-    }, []),
+    }, [load]),
   );
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load("replace");
+    setRefreshing(false);
+  };
 
   // Must stay the same function for the FlatList's lifetime
   const onViewable = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
@@ -76,7 +97,7 @@ export default function Feed() {
 
   const keepGoing = async () => {
     setLoading(true);
-    await load(true);
+    await load("continue");
     setLoading(false);
   };
 
@@ -129,6 +150,8 @@ export default function Feed() {
           onViewableItemsChanged={onViewable}
           onEndReached={onEndReached}
           onEndReachedThreshold={PREFETCH_WHEN_LEFT}
+          refreshing={refreshing}
+          onRefresh={refresh}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
           windowSize={3}
           initialNumToRender={2}
@@ -157,6 +180,7 @@ export default function Feed() {
             The feed is brand new. Be the first to share something that makes someone’s day.
           </Text>
           <Button title="Upload a video" onPress={() => router.navigate("/upload")} />
+          <Button title="Refresh" variant="ghost" onPress={refresh} loading={refreshing} />
         </View>
       )}
 

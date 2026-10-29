@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
 import { fetchTopics, Tone, Topic, uploadVideo } from "@/lib/api";
@@ -97,7 +98,10 @@ export default function Upload() {
         tone,
         sources: sourceList(),
       });
-      Alert.alert("Published", "Your video is now in the feed.");
+      Alert.alert("Published", "Your video is now in the feed.", [
+        { text: "Stay here", style: "cancel" },
+        { text: "Go to feed", onPress: () => router.navigate("/") },
+      ]);
       setVideo(null);
       setTitle("");
       setDescription("");
