@@ -61,11 +61,17 @@ creates your creator profile on first upload, and inserts the video
 **Onboarding:** `supabase.rpc("set_interests", { p_topics: ["fitness", "coding"] })`
 sets a starting interest profile and picks two adjacent topics.
 
+**Saved videos:** the app reads and writes `saved_videos` directly (row level security
+limits each user to their own rows).
+
 ## How it fits together
 
 - `feed_candidates()` (SQL, pgvector) picks ~200 unseen videos: 70% closest to the
   user's interests, 20% from adjacent topics, 10% high-wellbeing wildcards.
   New users with no interests get top-rated videos instead.
+  When nothing unseen is left, it returns `rewatch` candidates: videos the user rated
+  "A little" or "Yes" (or well-loved ones they didn't rate), never ones they reported or
+  rated "Not really", and only if last shown more than 6 hours ago.
 - The feed function scores them with `scoreVideo` (watch time is never an input),
   re-orders with `diversify`, records them in `views`, and returns 10.
 - Ratings and flags fire triggers that update a video's wellbeing average, its

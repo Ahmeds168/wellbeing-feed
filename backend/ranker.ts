@@ -75,7 +75,7 @@ export const DEFAULT_CONFIG: RankerConfig = {
 export interface ScoredVideo {
   video: Video;
   score: number;
-  source: "interest" | "adjacent" | "wildcard";
+  source: "interest" | "adjacent" | "wildcard" | "rewatch"; // rewatch: favourites, only when nothing new is left
 }
 
 export interface FeedResult {

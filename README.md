@@ -42,6 +42,8 @@ If `npx expo start` is already running, the app reloads by itself after the pull
   covers at least four topics.
 - **Guardrails:** calmer videos when your mood ratings are falling, and a break card
   after 20 videos.
+- **No repeats, with favourites:** each video is shown once; when nothing new is left,
+  videos you liked return (at most every 6 hours). Saved videos are always on the You tab.
 - **Misinformation:** news without sources starts with lower credibility; reports lower
   it further.
 

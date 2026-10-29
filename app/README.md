@@ -36,7 +36,8 @@ src/app/
   onboarding.tsx      pick topics -> starting interest profile
   (tabs)/index.tsx    the feed: full-screen swipe, rating, mood check, stopping point
   (tabs)/upload.tsx   pick a video, add title/topic/tone/sources, publish
-  (tabs)/profile.tsx  change topics, how the feed works, sign out
+  (tabs)/profile.tsx  saved videos, change topics, how the feed works, sign out
+  watch/[id].tsx      rewatch a saved video with normal playback controls
 src/components/       VideoCard, MoodCheck, StoppingPoint, TopicEditor, Chips, Button
 src/lib/              Supabase client, API calls, auth state, colours
 ```
@@ -45,6 +46,10 @@ src/lib/              Supabase client, API calls, auth state, colours
 - The next batch loads when you're 3 videos from the end.
 - After 20 videos the feed shows a break card; "Keep watching" continues.
 - "Not for me" and "Report" skip to the next video and teach the feed.
+- "Save" keeps a video on the You tab to rewatch any time.
+- Each video is shown once. When nothing new is left, videos you liked (or well-loved ones you
+  didn't rate) come back, at most once every 6 hours, marked "From your favourites".
+- Pull down on the feed to refresh.
 - Uploads go straight to Storage, then the `upload` function publishes them.
   If publishing fails, the uploaded file is removed again.
 

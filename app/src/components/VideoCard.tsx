@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import type { FeedItem } from "@/lib/api";
+import { useSaved } from "@/lib/saved";
 
 const RATINGS = [
   { value: 0, label: "Not really" },
@@ -21,6 +22,8 @@ interface Props {
 
 export function VideoCard({ item, height, active, onRate, onNotForMe, onFlag }: Props) {
   const [rated, setRated] = useState<number | null>(null);
+  const { isSaved, toggle } = useSaved();
+  const saved = isSaved(item.id);
   const player = useVideoPlayer(item.url, (p) => {
     p.loop = true;
   });
@@ -71,6 +74,14 @@ export function VideoCard({ item, height, active, onRate, onNotForMe, onFlag }: 
       )}
 
       <View style={styles.side}>
+        <Pressable
+          onPress={() => toggle(item.id)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: saved }}
+          style={[styles.sideBtn, saved && styles.sideBtnOn]}
+        >
+          <Text style={styles.sideText}>{saved ? "Saved" : "Save"}</Text>
+        </Pressable>
         <Pressable onPress={onNotForMe} accessibilityRole="button" style={styles.sideBtn}>
           <Text style={styles.sideText}>Not for me</Text>
         </Pressable>
@@ -80,7 +91,10 @@ export function VideoCard({ item, height, active, onRate, onNotForMe, onFlag }: 
       </View>
 
       <View style={styles.bottom}>
-        <Text style={styles.topic}>{item.topic}</Text>
+        <Text style={styles.topic}>
+          {item.topic.charAt(0).toUpperCase() + item.topic.slice(1)}
+          {item.source === "rewatch" ? "  ·  From your favourites" : ""}
+        </Text>
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
         </Text>
@@ -134,6 +148,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
   },
+  sideBtnOn: { backgroundColor: "rgba(29,138,114,0.85)" },
   sideText: { color: "#fff", fontSize: 13, fontWeight: "500" },
   bottom: {
     position: "absolute",
@@ -145,7 +160,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     gap: 6,
   },
-  topic: { color: "#9FE1CB", fontSize: 13, fontWeight: "600", textTransform: "capitalize" },
+  topic: { color: "#9FE1CB", fontSize: 13, fontWeight: "600" },
   title: { color: "#fff", fontSize: 17, fontWeight: "600" },
   question: { color: "#E8E8E8", fontSize: 14, marginTop: 6 },
   ratingRow: { flexDirection: "row", gap: 8 },

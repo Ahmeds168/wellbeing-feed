@@ -175,9 +175,10 @@ export default function Feed() {
 
       {empty && !error && (
         <View style={styles.center}>
-          <Text style={[styles.msgTitle, { color: t.text }]}>No videos yet</Text>
+          <Text style={[styles.msgTitle, { color: t.text }]}>You’re all caught up</Text>
           <Text style={[styles.msg, { color: t.muted }]}>
-            The feed is brand new. Be the first to share something that makes someone’s day.
+            There’s nothing new right now. Videos you liked come back after a few hours, and your saved
+            videos are always on the You tab.
           </Text>
           <Button title="Upload a video" onPress={() => router.navigate("/upload")} />
           <Button title="Refresh" variant="ghost" onPress={refresh} loading={refreshing} />

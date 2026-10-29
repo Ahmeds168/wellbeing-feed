@@ -11,7 +11,7 @@ export interface FeedItem {
   topic: string;
   tone: Tone;
   creatorId: string;
-  source: "interest" | "adjacent" | "wildcard";
+  source: "interest" | "adjacent" | "wildcard" | "rewatch"; // rewatch: a favourite, shown when nothing new is left
   score: number;
 }
 
@@ -108,4 +108,49 @@ export async function uploadVideo(userId: string, input: UploadInput) {
     throw await functionError(error);
   }
   return data;
+}
+
+// ---------- Saved videos ----------
+
+export interface SavedVideo {
+  id: string;
+  title: string;
+  url: string;
+  topic: string;
+  savedAt: string;
+}
+
+export async function fetchSavedIds(): Promise<string[]> {
+  const { data, error } = await supabase.from("saved_videos").select("video_id");
+  if (error) throw error;
+  return data.map((r) => r.video_id as string);
+}
+
+export async function fetchSaved(): Promise<SavedVideo[]> {
+  const { data, error } = await supabase
+    .from("saved_videos")
+    .select("created_at, videos(id, title, url, topic)")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data as unknown as { created_at: string; videos: Omit<SavedVideo, "savedAt"> | null }[])
+    .filter((r) => r.videos) // skip videos that were deleted
+    .map((r) => ({ ...r.videos!, savedAt: r.created_at }));
+}
+
+export async function fetchVideo(id: string): Promise<Omit<SavedVideo, "savedAt"> & { description: string }> {
+  const { data, error } = await supabase
+    .from("videos")
+    .select("id, title, url, topic, description")
+    .eq("id", id)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function setSaved(videoId: string, saved: boolean): Promise<void> {
+  // user_id defaults to the signed-in user on the server
+  const { error } = saved
+    ? await supabase.from("saved_videos").insert({ video_id: videoId })
+    : await supabase.from("saved_videos").delete().eq("video_id", videoId);
+  if (error && error.code !== "23505") throw error; // 23505: already saved
 }

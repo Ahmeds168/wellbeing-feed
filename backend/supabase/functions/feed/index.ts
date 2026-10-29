@@ -116,13 +116,12 @@ Deno.serve(async (req) => {
   const batch = diversify(scored, cfg);
   const byId = new Map((rows as CandidateRow[]).map((r) => [r.id, r]));
 
-  // Remember what was served so it never repeats, and advance the session
+  // Remember what was served so it doesn't repeat. Re-serving a favourite updates
+  // seen_at, which restarts its rewatch cooldown.
   if (batch.length) {
     await supabase
       .from("views")
-      .upsert(batch.map((s) => ({ user_id: user.id, video_id: s.video.id })), {
-        ignoreDuplicates: true,
-      });
+      .upsert(batch.map((s) => ({ user_id: user.id, video_id: s.video.id, seen_at: now.toISOString() })));
   }
   await supabase
     .from("profiles")

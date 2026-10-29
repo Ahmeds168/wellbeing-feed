@@ -2,6 +2,7 @@ import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { SavedProvider } from "@/lib/saved";
 import { useTheme } from "@/lib/theme";
 
 function RootNavigator() {
@@ -21,6 +22,8 @@ function RootNavigator() {
   const onboarded = (profile?.chosen_topics.length ?? 0) > 0;
 
   return (
+    // Keyed by user so saved videos reload when someone else signs in
+    <SavedProvider key={session?.user.id ?? "signed-out"}>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
@@ -30,8 +33,19 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && onboarded}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="watch/[id]"
+          options={{
+            headerShown: true,
+            title: "",
+            headerTransparent: true,
+            headerTintColor: "#fff",
+            contentStyle: { backgroundColor: "#000" },
+          }}
+        />
       </Stack.Protected>
     </Stack>
+    </SavedProvider>
   );
 }
 
