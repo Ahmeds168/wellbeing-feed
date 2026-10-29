@@ -163,3 +163,43 @@ export async function setSaved(videoId: string, saved: boolean): Promise<void> {
     : await supabase.from("saved_videos").delete().eq("video_id", videoId);
   if (error && error.code !== "23505") throw error; // 23505: already saved
 }
+
+// ---------- Your uploads ----------
+
+export interface MyUpload {
+  id: string;
+  title: string;
+  topic: string;
+  publishedAt: string;
+  ratingCount: number;
+  /** Average answer to "did this improve your day?" (No = 0, A little = 0.5, Yes = 1), or null with no ratings. */
+  wellbeing: number | null;
+  storagePath: string | null;
+}
+
+export async function fetchMyUploads(userId: string): Promise<MyUpload[]> {
+  const { data, error } = await supabase
+    .from("videos")
+    .select("id, title, topic, published_at, rating_count, wellbeing_avg, storage_path, creators!inner(user_id)")
+    .eq("creators.user_id", userId)
+    .order("published_at", { ascending: false });
+  if (error) throw error;
+  return data.map((v) => ({
+    id: v.id,
+    title: v.title,
+    topic: v.topic,
+    publishedAt: v.published_at,
+    ratingCount: v.rating_count,
+    wellbeing: v.rating_count > 0 ? v.wellbeing_avg : null,
+    storagePath: v.storage_path,
+  }));
+}
+
+/** Deletes your video (its ratings, views and saves go with it), then its file. */
+export async function deleteMyUpload(video: Pick<MyUpload, "id" | "storagePath">): Promise<void> {
+  const { data, error } = await supabase.from("videos").delete().eq("id", video.id).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("You can only delete your own videos.");
+  // The video is already gone from the app; a leftover file is harmless if this fails
+  if (video.storagePath) await supabase.storage.from("videos").remove([video.storagePath]);
+}

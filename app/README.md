@@ -36,7 +36,7 @@ src/app/
   onboarding.tsx      pick topics -> starting interest profile
   (tabs)/index.tsx    the feed: full-screen swipe, rating, mood check, stopping point
   (tabs)/upload.tsx   pick a video, add title/topic/tone/sources, publish
-  (tabs)/profile.tsx  saved videos, change topics, how the feed works, sign out
+  (tabs)/profile.tsx  saved videos, your uploads (with ratings, delete), topics, sign out
   watch/[id].tsx      rewatch a saved video with normal playback controls
 src/components/       VideoCard, MoodCheck, StoppingPoint, TopicEditor, Chips, Button
 src/lib/              Supabase client, API calls, auth state, colours

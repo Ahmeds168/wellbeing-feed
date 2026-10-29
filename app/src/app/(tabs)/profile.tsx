@@ -4,7 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { TopicEditor } from "@/components/TopicEditor";
-import { fetchSaved, SavedVideo } from "@/lib/api";
+import { deleteMyUpload, fetchMyUploads, fetchSaved, MyUpload, SavedVideo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useSaved } from "@/lib/saved";
 import { supabase } from "@/lib/supabase";
@@ -26,6 +26,38 @@ export default function Profile() {
   // Reload when the tab opens, and whenever something is saved or removed
   useFocusEffect(loadSaved);
   useEffect(loadSaved, [version, loadSaved]);
+
+  const userId = session?.user.id;
+  const [uploads, setUploads] = useState<MyUpload[] | null>(null);
+  const loadUploads = useCallback(() => {
+    if (!userId) return;
+    fetchMyUploads(userId)
+      .then(setUploads)
+      .catch(() => setUploads([]));
+  }, [userId]);
+  useFocusEffect(loadUploads); // picks up new uploads when you come back to this tab
+
+  const confirmDelete = (v: MyUpload) =>
+    Alert.alert(
+      "Delete this video?",
+      `“${v.title}” will be removed for everyone, along with its ratings. This can’t be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteMyUpload(v);
+              setUploads((list) => list?.filter((x) => x.id !== v.id) ?? null);
+              loadSaved(); // it may have been in your saved list too
+            } catch (e: any) {
+              Alert.alert("Couldn’t delete", e.message);
+            }
+          },
+        },
+      ],
+    );
 
   const signOut = () =>
     Alert.alert("Sign out?", undefined, [
@@ -91,6 +123,46 @@ export default function Profile() {
                   style={styles.remove}
                 >
                   <Text style={{ color: t.muted, fontSize: 13 }}>Remove</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+
+        <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+          <Text style={[styles.h2, { color: t.text }]}>Your uploads</Text>
+          {uploads === null ? (
+            <Text style={{ color: t.muted }}>Loading…</Text>
+          ) : uploads.length === 0 ? (
+            <Text style={{ color: t.muted, lineHeight: 21 }}>Videos you publish will appear here.</Text>
+          ) : (
+            uploads.map((v) => (
+              <View key={v.id} style={[styles.row, { borderTopColor: t.border }]}>
+                <Pressable
+                  style={styles.rowMain}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Watch ${v.title}`}
+                  onPress={() => router.push({ pathname: "/watch/[id]", params: { id: v.id } })}
+                >
+                  <Text style={{ color: t.text, fontWeight: "600" }} numberOfLines={1}>
+                    {v.title}
+                  </Text>
+                  <Text style={{ color: t.muted, fontSize: 13 }}>
+                    {v.topic.charAt(0).toUpperCase() + v.topic.slice(1)} ·{" "}
+                    {v.wellbeing === null
+                      ? "No ratings yet"
+                      : `${v.ratingCount} ${v.ratingCount === 1 ? "rating" : "ratings"} · wellbeing score ${Math.round(
+                          v.wellbeing * 100,
+                        )}%`}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${v.title}`}
+                  onPress={() => confirmDelete(v)}
+                  style={styles.remove}
+                >
+                  <Text style={{ color: t.danger, fontSize: 13 }}>Delete</Text>
                 </Pressable>
               </View>
             ))
