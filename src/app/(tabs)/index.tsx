@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, ListViewToken, StyleSheet, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { Button } from "@/components/Button";
+import { MoodCheck } from "@/components/MoodCheck";
+import { StoppingPoint } from "@/components/StoppingPoint";
+import { VideoCard, VideoPlaceholder } from "@/components/VideoCard";
+import { FeedItem, fetchFeed, sendFeedback } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
+
+type Row = { kind: "video"; item: FeedItem } | { kind: "stop"; key: string };
+
+const PREFETCH_WHEN_LEFT = 3; // load the next batch when this many screens remain
+
+export default function Feed() {
+  const t = useTheme();
+  const list = useRef<FlatList<Row>>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [height, setHeight] = useState(0);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [firstLoadDone, setFirstLoadDone] = useState(false);
+  const [exhausted, setExhausted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [moodVisible, setMoodVisible] = useState(true); // ask once when the session starts
+  const loadingRef = useRef(false);
+
+  const load = useCallback(async (keepGoing = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    try {
+      const res = await fetchFeed(keepGoing);
+      setError(null);
+      setRows((prev) => {
+        // Drop a stopping card the user chose to move past
+        const base = keepGoing ? prev.filter((r) => r.kind !== "stop") : prev;
+        if (res.showStoppingPoint) return [...base, { kind: "stop", key: `stop-${Date.now()}` }];
+        const seen = new Set(base.flatMap((r) => (r.kind === "video" ? [r.item.id] : [])));
+        const fresh = res.items.filter((i) => !seen.has(i.id)).map((item) => ({ kind: "video" as const, item }));
+        return [...base, ...fresh];
+      });
+      if (!res.showStoppingPoint && res.items.length === 0) setExhausted(true);
+    } catch (e: any) {
+      setError(e.message ?? "Couldn't load your feed.");
+    } finally {
+      loadingRef.current = false;
+      setFirstLoadDone(true);
+    }
+  }, []);
+
+  // Fetch the first batch on mount. State only changes after the request returns.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  // Pause playback when another tab is open
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+
+  // Must stay the same function for the FlatList's lifetime
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable);
+    if (first?.index != null) setActive(first.index);
+  }, []);
+
+  // Prefetch when a few screens from the end (not past a stopping card)
+  const onEndReached = () => {
+    if (!exhausted && rows[rows.length - 1]?.kind === "video") load();
+  };
+
+  const keepGoing = async () => {
+    setLoading(true);
+    await load(true);
+    setLoading(false);
+  };
+
+  const next = (index: number) => {
+    if (index + 1 < rows.length) list.current?.scrollToIndex({ index: index + 1, animated: true });
+  };
+
+  const send = (body: Parameters<typeof sendFeedback>[0]) =>
+    sendFeedback(body).catch((e) => console.warn("feedback failed", e.message));
+
+  const renderItem = ({ item: row, index }: { item: Row; index: number }) => {
+    if (row.kind === "stop") {
+      return <StoppingPoint height={height} onKeepGoing={keepGoing} keepGoingLoading={loading} />;
+    }
+    // Only videos next to the visible one get a player
+    if (Math.abs(index - active) > 1) return <VideoPlaceholder height={height} />;
+    return (
+      <VideoCard
+        item={row.item}
+        height={height}
+        active={focused && index === active && !moodVisible}
+        onRate={(value) => send({ type: "rating", videoId: row.item.id, improvedDay: value })}
+        onNotForMe={() => {
+          send({ type: "notForMe", videoId: row.item.id });
+          next(index);
+        }}
+        onFlag={() => {
+          send({ type: "flag", videoId: row.item.id });
+          next(index);
+        }}
+      />
+    );
+  };
+
+  const empty = firstLoadDone && rows.length === 0;
+
+  return (
+    <View style={[styles.flex, { backgroundColor: empty || error ? t.bg : "#000" }]} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      {height > 0 && rows.length > 0 && (
+        <FlatList
+          ref={list}
+          data={rows}
+          keyExtractor={(r) => (r.kind === "video" ? r.item.id : r.key)}
+          renderItem={renderItem}
+          pagingEnabled
+          snapToInterval={height}
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+          onViewableItemsChanged={onViewable}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={PREFETCH_WHEN_LEFT}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+          windowSize={3}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          extraData={{ active, focused, moodVisible, loading }}
+        />
+      )}
+
+      {!firstLoadDone && (
+        <View style={styles.center}>
+          <ActivityIndicator color={t.accent} />
+        </View>
+      )}
+
+      {error && rows.length === 0 && (
+        <View style={styles.center}>
+          <Text style={[styles.msg, { color: t.text }]}>{error}</Text>
+          <Button title="Try again" onPress={() => load()} />
+        </View>
+      )}
+
+      {empty && !error && (
+        <View style={styles.center}>
+          <Text style={[styles.msgTitle, { color: t.text }]}>No videos yet</Text>
+          <Text style={[styles.msg, { color: t.muted }]}>
+            The feed is brand new. Be the first to share something that makes someone’s day.
+          </Text>
+          <Button title="Upload a video" onPress={() => router.navigate("/upload")} />
+        </View>
+      )}
+
+      <MoodCheck
+        visible={moodVisible && firstLoadDone && rows.length > 0}
+        onAnswer={(mood) => {
+          setMoodVisible(false);
+          send({ type: "mood", mood });
+        }}
+        onSkip={() => setMoodVisible(false)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  center: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 32, gap: 14 },
+  msgTitle: { fontSize: 22, fontWeight: "700" },
+  msg: { fontSize: 16, textAlign: "center", lineHeight: 23 },
+});
