@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { TopicEditor } from "@/components/TopicEditor";
@@ -180,9 +182,24 @@ export default function Profile() {
         </View>
 
         <Button title="Sign out" variant="ghost" onPress={signOut} />
+
+        <Text style={[styles.version, { color: t.muted }]}>{versionLabel()}</Text>
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** e.g. "Version 1.0.0 · updated 30 Oct, 20:40" — the update part only in installed builds. */
+function versionLabel(): string {
+  const version = `Version ${Constants.expoConfig?.version ?? "?"}`;
+  if (Updates.isEmbeddedLaunch || !Updates.createdAt) return version;
+  const when = Updates.createdAt.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${version} · updated ${when}`;
 }
 
 const styles = StyleSheet.create({
@@ -190,6 +207,7 @@ const styles = StyleSheet.create({
   h1: { fontSize: 26, fontWeight: "700" },
   h2: { fontSize: 17, fontWeight: "600" },
   card: { padding: 16, borderRadius: 16, borderWidth: 1, gap: 12 },
+  version: { textAlign: "center", fontSize: 12, marginBottom: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
   rowMain: { flex: 1, gap: 2 },
   remove: { paddingHorizontal: 8, paddingVertical: 6 },
