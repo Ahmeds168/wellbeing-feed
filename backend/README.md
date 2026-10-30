@@ -56,8 +56,12 @@ Upload the file to the `videos` bucket at `<user id>/<file>` first, then:
 
 ```json
 { "storagePath": "<user id>/<file>", "title": "...", "description": "...",
-  "topic": "cooking", "tone": "calm", "sources": ["https://..."] }
+  "topic": "cooking", "tone": "calm", "sources": ["https://..."],
+  "credit": { "name": "@creator", "url": "https://..." }, "hasPermission": true }
 ```
+
+`credit` is optional and only for videos made by someone else; it requires
+`hasPermission: true`. The feed returns it as `credit` on each item.
 
 The function checks the file is in your folder, embeds the text with gte-small,
 creates your creator profile on first upload, and inserts the video

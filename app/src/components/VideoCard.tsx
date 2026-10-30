@@ -4,6 +4,7 @@ import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import type { FeedItem } from "@/lib/api";
 import { useSaved } from "@/lib/saved";
+import { CreditLine } from "./CreditLine";
 
 const RATINGS = [
   { value: 0, label: "Not really" },
@@ -98,6 +99,7 @@ export function VideoCard({ item, height, active, onRate, onNotForMe, onFlag }: 
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
         </Text>
+        {item.credit && <CreditLine credit={item.credit} />}
 
         {rated === null ? (
           <>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -18,7 +18,7 @@ const TONES: { value: Tone; label: string }[] = [
 ];
 
 type Picked = { uri: string; mimeType: string; fileName: string; sizeMb: number };
-type Errors = Partial<Record<"video" | "title" | "topic" | "sources", string>>;
+type Errors = Partial<Record<"video" | "title" | "topic" | "sources" | "credit", string>>;
 
 export default function Upload() {
   const t = useTheme();
@@ -30,6 +30,10 @@ export default function Upload() {
   const [topic, setTopic] = useState<string | null>(null);
   const [tone, setTone] = useState<Tone>("neutral");
   const [sources, setSources] = useState("");
+  const [notMine, setNotMine] = useState(false); // posting someone else's video
+  const [creditName, setCreditName] = useState("");
+  const [creditUrl, setCreditUrl] = useState("");
+  const [hasPermission, setHasPermission] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
 
@@ -80,6 +84,12 @@ export default function Upload() {
     const links = sourceList();
     if (links.length > 5) e.sources = "Add up to 5 links.";
     else if (links.some((l) => !/^https?:\/\/\S+\.\S+/.test(l))) e.sources = "Each source must be a full link starting with https://";
+    if (notMine) {
+      if (!creditName.trim()) e.credit = "Add the original creator’s name.";
+      else if (creditUrl.trim() && !/^https?:\/\/\S+\.\S+/.test(creditUrl.trim()))
+        e.credit = "The link must start with https://";
+      else if (!hasPermission) e.credit = "Confirm you have the creator’s permission to post this.";
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -97,6 +107,7 @@ export default function Upload() {
         topic,
         tone,
         sources: sourceList(),
+        credit: notMine ? { name: creditName.trim(), url: creditUrl.trim() || null } : null,
       });
       Alert.alert("Published", "Your video is now in the feed.", [
         { text: "Stay here", style: "cancel" },
@@ -108,6 +119,10 @@ export default function Upload() {
       setTopic(null);
       setTone("neutral");
       setSources("");
+      setNotMine(false);
+      setCreditName("");
+      setCreditUrl("");
+      setHasPermission(false);
     } catch (e: any) {
       Alert.alert("Upload failed", e.message ?? "Please try again.");
     } finally {
@@ -209,6 +224,70 @@ export default function Upload() {
             )}
           </View>
 
+          <View style={styles.field}>
+            <Text style={label}>Who made this video?</Text>
+            <Chips
+              options={[
+                { value: "mine", label: "I did" },
+                { value: "other", label: "Someone else" },
+              ]}
+              selected={[notMine ? "other" : "mine"]}
+              onToggle={(v) => {
+                setNotMine(v === "other");
+                clearError("credit");
+              }}
+            />
+            {notMine && (
+              <>
+                <TextInput
+                  style={input}
+                  value={creditName}
+                  maxLength={80}
+                  placeholder="Original creator, e.g. @their_handle"
+                  placeholderTextColor={t.muted}
+                  onChangeText={(v) => {
+                    setCreditName(v);
+                    clearError("credit");
+                  }}
+                />
+                <TextInput
+                  style={input}
+                  value={creditUrl}
+                  autoCapitalize="none"
+                  keyboardType="url"
+                  placeholder="Link to the original post (optional)"
+                  placeholderTextColor={t.muted}
+                  onChangeText={(v) => {
+                    setCreditUrl(v);
+                    clearError("credit");
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: hasPermission }}
+                  onPress={() => {
+                    setHasPermission((x) => !x);
+                    clearError("credit");
+                  }}
+                  style={styles.check}
+                >
+                  <View
+                    style={[
+                      styles.box,
+                      { borderColor: hasPermission ? t.accent : t.border, backgroundColor: hasPermission ? t.accent : t.card },
+                    ]}
+                  >
+                    {hasPermission && <Text style={{ color: t.accentText, fontSize: 13, fontWeight: "700" }}>✓</Text>}
+                  </View>
+                  <Text style={{ color: t.text, flex: 1, lineHeight: 20 }}>
+                    I have the creator’s permission to post this video here.
+                  </Text>
+                </Pressable>
+              </>
+            )}
+            {err("credit")}
+          </View>
+
           <Button title="Publish" onPress={submit} loading={busy} />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -222,4 +301,6 @@ const styles = StyleSheet.create({
   field: { gap: 8 },
   label: { fontSize: 15, fontWeight: "600" },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  check: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
+  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
 });

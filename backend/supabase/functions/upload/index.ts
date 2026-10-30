@@ -9,7 +9,9 @@
  *     "description": "...",        // optional
  *     "topic": "cooking",          // one of the topics table
  *     "tone": "calm",              // calm | neutral | intense, default neutral
- *     "sources": ["https://..."]   // optional; expected for news
+ *     "sources": ["https://..."],  // optional; expected for news
+ *     "credit": { "name": "...", "url": "https://..." },  // optional: original creator
+ *     "hasPermission": true        // required with credit: you may repost this
  *   }
  *
  * The function checks the file exists in the caller's folder, computes a
@@ -35,6 +37,7 @@ interface UploadBody {
   topic: string;
   tone: (typeof TONES)[number];
   sources: string[];
+  credit: { name: string; url: string | null } | null;
 }
 
 function validate(b: any, userId: string): UploadBody | string {
@@ -65,7 +68,25 @@ function validate(b: any, userId: string): UploadBody | string {
     }
   }
 
-  return { storagePath: path, title, description, topic: b.topic, tone, sources };
+  let credit: UploadBody["credit"] = null;
+  if (b.credit != null) {
+    const name = typeof b.credit.name === "string" ? b.credit.name.trim() : "";
+    if (name.length < 1 || name.length > 80) return "credit name must be 1-80 characters";
+    let url: string | null = null;
+    if (b.credit.url) {
+      try {
+        const u = new URL(b.credit.url);
+        if (u.protocol !== "https:" && u.protocol !== "http:") throw 0;
+        url = u.toString();
+      } catch {
+        return "credit link must be a full https:// link";
+      }
+    }
+    if (b.hasPermission !== true) return "confirm you have the original creator's permission";
+    credit = { name, url };
+  }
+
+  return { storagePath: path, title, description, topic: b.topic, tone, sources, credit };
 }
 
 /** Unverified factual content starts lower; ratings and flags move it from there. */
@@ -149,6 +170,8 @@ Deno.serve(async (req) => {
       topic: body.topic,
       tone: body.tone,
       sources: body.sources,
+      credit_name: body.credit?.name ?? null,
+      credit_url: body.credit?.url ?? null,
       storage_path: body.storagePath,
       embedding: toVectorLiteral(embedding),
       credibility: initialCredibility(body.topic, body.sources),

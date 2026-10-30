@@ -12,7 +12,14 @@ export interface FeedItem {
   tone: Tone;
   creatorId: string;
   source: "interest" | "adjacent" | "wildcard" | "rewatch"; // rewatch: a favourite, shown when nothing new is left
+  credit: Credit | null;
   score: number;
+}
+
+/** Original creator of a video posted with their permission. */
+export interface Credit {
+  name: string;
+  url: string | null;
 }
 
 export interface FeedResponse {
@@ -88,6 +95,7 @@ export interface UploadInput {
   topic: string;
   tone: Tone;
   sources: string[];
+  credit: Credit | null; // set only when posting someone else's video with their permission
 }
 
 /** Uploads the file to Storage, then asks the upload function to publish it. */
@@ -109,6 +117,8 @@ export async function uploadVideo(userId: string, input: UploadInput) {
       topic: input.topic,
       tone: input.tone,
       sources: input.sources,
+      credit: input.credit,
+      hasPermission: input.credit != null,
     },
   });
   if (error) {
@@ -146,14 +156,17 @@ export async function fetchSaved(): Promise<SavedVideo[]> {
     .map((r) => ({ ...r.videos!, savedAt: r.created_at }));
 }
 
-export async function fetchVideo(id: string): Promise<Omit<SavedVideo, "savedAt"> & { description: string }> {
+export async function fetchVideo(
+  id: string,
+): Promise<Omit<SavedVideo, "savedAt"> & { description: string; credit: Credit | null }> {
   const { data, error } = await supabase
     .from("videos")
-    .select("id, title, url, topic, description")
+    .select("id, title, url, topic, description, credit_name, credit_url")
     .eq("id", id)
     .single();
   if (error) throw error;
-  return data;
+  const { credit_name, credit_url, ...rest } = data;
+  return { ...rest, credit: credit_name ? { name: credit_name, url: credit_url } : null };
 }
 
 export async function setSaved(videoId: string, saved: boolean): Promise<void> {

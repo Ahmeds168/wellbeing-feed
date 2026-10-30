@@ -128,6 +128,17 @@ Deno.serve(async (req) => {
   const batch = diversify(scored, cfg);
   const byId = new Map((rows as CandidateRow[]).map((r) => [r.id, r]));
 
+  // Original-creator credit for the videos in this batch
+  const credits = new Map<string, { name: string; url: string | null }>();
+  if (batch.length) {
+    const { data } = await supabase
+      .from("videos")
+      .select("id, credit_name, credit_url")
+      .in("id", batch.map((s) => s.video.id))
+      .not("credit_name", "is", null);
+    for (const c of data ?? []) credits.set(c.id, { name: c.credit_name, url: c.credit_url });
+  }
+
   // Save the session state (it may have just been reset). Each watched video adds to
   // the count through the feedback function.
   await supabase
@@ -146,6 +157,7 @@ Deno.serve(async (req) => {
         tone: r.tone,
         creatorId: r.creator_id,
         source: s.source,
+        credit: credits.get(r.id) ?? null,
         score: Number(s.score.toFixed(4)),
       };
     }),

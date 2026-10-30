@@ -47,6 +47,9 @@ src/lib/              Supabase client, API calls, auth state, colours
 - After 20 videos the feed shows a break card; "Keep watching" continues.
 - "Not for me" and "Report" skip to the next video and teach the feed.
 - "Save" keeps a video on the You tab to rewatch any time.
+- Uploads can credit an original creator ("Who made this video? Someone else"), which
+  requires confirming you have their permission. Credited videos show "Original by …",
+  linking to the original post.
 - Each video is shown once. When nothing new is left, videos you liked (or well-loved ones you
   didn't rate) come back, at most once every 6 hours, marked "From your favourites".
 - Pull down on the feed to refresh.

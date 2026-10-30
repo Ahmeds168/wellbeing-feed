@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { fetchVideo } from "@/lib/api";
 import { useSaved } from "@/lib/saved";
+import { CreditLine } from "@/components/CreditLine";
 
 type Video = Awaited<ReturnType<typeof fetchVideo>>;
 
@@ -61,6 +62,7 @@ function Player({ video }: { video: Video }) {
           <Text style={styles.title} numberOfLines={2}>
             {video.title}
           </Text>
+          {video.credit && <CreditLine credit={video.credit} color="#BBB" />}
           {!!video.description && (
             <Text style={styles.desc} numberOfLines={3}>
               {video.description}
