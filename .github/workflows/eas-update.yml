@@ -1,7 +1,8 @@
 # Publishes an over-the-air update to the installed Android app whenever app code
 # changes on main. The app downloads it on next open and offers a one-tap restart.
 #
-# Needs a repository secret named EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+# Needs a repository secret named TOKEN_EXPO: a personal access token from the ahmeds168
+# Expo account (expo.dev > Account settings > Access tokens).
 # Changes that need a rebuild (new native module, permissions, icon, Expo SDK upgrade)
 # must bump "version" in app/app.json and be rebuilt with `eas build`; updates only reach
 # builds with the same version.
@@ -21,7 +22,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_TOKEN: ${{ secrets.TOKEN_EXPO || secrets.EXPO_TOKEN }}
     defaults:
       run:
         working-directory: app
@@ -39,7 +40,7 @@ jobs:
         with:
           eas-version: latest
           packager: npm
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: ${{ env.EXPO_TOKEN }}
 
       - run: npm ci
 
