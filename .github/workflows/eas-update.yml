@@ -49,14 +49,28 @@ jobs:
           npx tsc --noEmit
           npx expo lint
 
+      # `eas update --environment` ignores .env files, so an update built that way ships
+      # without the Supabase settings and the app crashes on launch. Build the bundle here
+      # with .env passed in explicitly, check it, then publish exactly that bundle.
+      - name: Build bundle
+        env:
+          EXPO_NO_DOTENV: "1"
+        run: |
+          set -a; . ./.env; set +a
+          npx expo export --output-dir dist --dump-assetmap --platform android --clear
+          if ! grep -aqF "$EXPO_PUBLIC_SUPABASE_URL" dist/_expo/static/js/android/*.hbc; then
+            echo "::error title=Bundle check failed::Supabase URL missing from the bundle, not publishing"
+            exit 1
+          fi
+
       - name: Publish update
         if: env.EXPO_TOKEN != ''  # skipped until the secret is added
         env:
           MESSAGE: ${{ github.event.head_commit.message || 'Manual update' }}
         run: |
           set -o pipefail
-          if ! eas update --channel preview --environment preview --non-interactive \
-               --message "$(echo "$MESSAGE" | head -n 1)" 2>&1 | tee eas-update.log; then
+          if ! eas update --skip-bundler --platform android --channel preview --environment preview \
+               --non-interactive --message "$(echo "$MESSAGE" | head -n 1)" 2>&1 | tee eas-update.log; then
             # Surface the error as an annotation so it's visible without opening the raw log
             echo "::error title=EAS update failed::$(tail -n 25 eas-update.log | tr '\n' ' ' | cut -c1-3000)"
             exit 1
