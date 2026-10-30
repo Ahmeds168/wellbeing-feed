@@ -50,6 +50,13 @@ jobs:
 
       - name: Publish update
         if: env.EXPO_TOKEN != ''  # skipped until the secret is added
-        run: >
-          eas update --channel preview --environment preview --non-interactive
-          --message "${{ github.event.head_commit.message || 'Manual update' }}"
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || 'Manual update' }}
+        run: |
+          set -o pipefail
+          if ! eas update --channel preview --environment preview --non-interactive \
+               --message "$(echo "$MESSAGE" | head -n 1)" 2>&1 | tee eas-update.log; then
+            # Surface the error as an annotation so it's visible without opening the raw log
+            echo "::error title=EAS update failed::$(tail -n 25 eas-update.log | tr '\n' ' ' | cut -c1-3000)"
+            exit 1
+          fi
