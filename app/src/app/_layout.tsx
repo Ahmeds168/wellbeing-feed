@@ -1,6 +1,7 @@
 import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { SavedProvider } from "@/lib/saved";
 import { useTheme } from "@/lib/theme";
@@ -54,6 +55,7 @@ export default function RootLayout() {
     <AuthProvider>
       <StatusBar style="auto" />
       <RootNavigator />
+      <UpdateBanner />
     </AuthProvider>
   );
 }

@@ -60,10 +60,26 @@ npx tsc --noEmit   # types
 npx expo lint      # lint
 ```
 
-## Building a real app
+## Install it on Android (no laptop needed)
 
-Expo Go is for development. To install it like a normal app or publish to the stores:
+Expo Go only works while `npx expo start` runs on your computer. For a real app:
 
 ```bash
-npx eas-cli@latest build --platform android --profile preview
+cd app
+npx eas-cli@latest login                                          # free Expo account
+npx eas-cli@latest build --platform android --profile preview     # ~10-15 min, in the cloud
 ```
+
+When it finishes, open the link or scan the QR code on your phone and install the `.apk`
+(allow "install unknown apps" for your browser if Android asks).
+
+## Updates
+
+- **Backend changes** are live immediately.
+- **App changes** reach the installed app over the air. Every push to `main` that touches
+  `app/` runs `.github/workflows/eas-update.yml`, which publishes an update. The app
+  downloads it when opened and shows "A new version is ready · Restart".
+  Manual alternative: `npx eas-cli@latest update --channel preview --environment preview --message "..."`.
+- **Native changes** (new native module, permissions, icon, Expo SDK upgrade) need a new
+  build: bump `version` in `app.json`, then run the build command again. Updates only reach
+  builds with the same `version`.

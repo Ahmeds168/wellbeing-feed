@@ -1,0 +1,55 @@
+# Publishes an over-the-air update to the installed Android app whenever app code
+# changes on main. The app downloads it on next open and offers a one-tap restart.
+#
+# Needs a repository secret named EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+# Changes that need a rebuild (new native module, permissions, icon, Expo SDK upgrade)
+# must bump "version" in app/app.json and be rebuilt with `eas build`; updates only reach
+# builds with the same version.
+name: EAS Update
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: eas-update
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        if: env.EXPO_TOKEN != ''
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Check
+        run: |
+          npx tsc --noEmit
+          npx expo lint
+
+      - name: Publish update
+        if: env.EXPO_TOKEN != ''  # skipped until the secret is added
+        run: >
+          eas update --channel preview --environment preview --non-interactive
+          --message "${{ github.event.head_commit.message || 'Manual update' }}"
